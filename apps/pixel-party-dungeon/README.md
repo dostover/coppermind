@@ -75,6 +75,13 @@ design is a 10-level campaign.
 - **Bonus paths.** Every level has a high perch with a chest (Ranger grapple,
   Brawler wall-jump, Shadowstep double jump, or a rope). With a Songweaver in
   the party, a music vault holds an extra chest. Neither is needed to finish.
+- **A moment in every level.** One hand-made set piece per level (the Powder
+  Room, the Flooded Grotto, the Goblin Camp, the Dark Hollow), in a shuffled
+  order each campaign. Half the levels exit partway down with a basement below,
+  and every level has a shortcut drop.
+- **Biome rules.** Bouncy mushrooms in the Mossy Mines; crystals in the Crystal
+  Caverns glow when touched and bounce Fire Spark. A Lanternkeeper's light
+  reveals hidden ledges.
 - **Gear with magic.** Weapon, off-hand, armor and trinket slots; 20 item
   types; five rarities; 15 magic effects (Sparky, Frosty, Feather-light,
   Springy and more) that hook into combat, movement and healing.

@@ -250,6 +250,60 @@ async def main():
         r = await pg.evaluate("""() => { const G = window.__PPD, f = G.pets[0]; f.state = 'ko'; G.combat = null; startLevel(1, false); return [G.pets[0].state, G.pets[0].hp === G.pets[0].maxHp]; }""")
         check("a fox that poofs home comes back at the next level start", r == ["ok", True], str(r))
         check("no page errors (new classes)", not errors, "; ".join(errors[:3]))
+
+        # Level design: varied paths, shortcuts, set pieces, biome rules, Lanternkeeper hidden paths
+        pg, errors = await new_game(b, 4)
+        r = await pg.evaluate("""() => { window.__PPD.setPool = null; let side = 0, shortcut = 0, bad = 0, sets = {}, setOk = 0, n = 300;
+            for (let i = 0; i < n; i++) { const L = genLevel(1 + (i % 3)); if (L.sideExit) side++; if (L.shortcut) shortcut++;
+              const dr = Math.floor((L.door.ty - 1) / RH); if (dr !== L.exitRow) bad++;
+              if (L.setPiece) { sets[L.setPiece.kind] = (sets[L.setPiece.kind] || 0) + 1; const ox = 1 + L.setPiece.rx * RW, oy = 1 + L.setPiece.ry * RH;
+                let clear = true; for (let x = 0; x < RW; x++) if (isSolid(L.map[(oy + 6) * MW + ox + x])) clear = false; if (clear) setOk++; } }
+            startLevel(1, false); return { side, shortcut, bad, sets, setOk, n }; }""")
+        check("about half the levels exit partway down, with the door in the exit row", 90 < r["side"] < 210 and r["bad"] == 0, str(r))
+        check("nearly every level has a shortcut drop", r["shortcut"] >= 270, str(r))
+        check("every level has a set piece, all four kinds show up, and none blocks the walkway",
+              sum(r["sets"].values()) == r["n"] and len(r["sets"]) == 4 and r["setOk"] == r["n"], str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD; G.setPool = ['dark', 'grotto', 'powder', 'camp']; const out = [];
+            for (let n = 1; n <= 3; n++) out.push(genLevel(n).setPiece.kind); return out; }""")
+        check("set pieces follow the campaign's order (falling back to the camp)", all(k in (w, "camp") for k, w in zip(r, ["dark", "grotto", "powder"])), str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD; let camp = null, dark = null;
+            for (let i = 0; i < 80 && !(camp && dark); i++) { G.setPool = [i % 2 ? 'camp' : 'dark']; const L = genLevel(1);
+              if (L.setPiece.kind === 'camp' && !camp) camp = L.campChest ? L.campChest.guards.length : 0;
+              if (L.setPiece.kind === 'dark' && !dark) dark = L.hidden.filter(k => { const tx = k % MW, ty = Math.floor(k / MW); return Math.floor((tx - 1) / RW) === L.setPiece.rx && Math.floor((ty - 1) / RH) === L.setPiece.ry; }).length; }
+            G.setPool = null; return { camp, dark }; }""")
+        check("the Goblin Camp has a guarded chest and the Dark Hollow has hidden ledges", r["camp"] >= 3 and r["dark"] == 4, str(r))
+
+        r = await pg.evaluate("""async () => { const G = window.__PPD; G.setPool = ['powder']; startLevel(1, false); G.enemies.forEach(e => e.alive = false);
+            const sp = G.L.setPiece, p = G.players[0]; const before = sp.seen; const sp0 = floorSpotOf(sp);
+            G.players.forEach(q => { q.x = sp0.x; q.y = sp0.y; q.vx = q.vy = 0; }); await new Promise(r => setTimeout(r, 400));
+            return { before, after: sp.seen, banner: document.querySelector('#b1').textContent }; }""".replace("floorSpotOf(sp)", "(() => { const ox = 1 + sp.rx * RW, oy = 1 + sp.ry * RH; return { x: (ox + 1) * T + 3, y: (oy + 7) * T - 14 }; })()"))
+        check("entering a set piece shows its name", r["before"] is False and r["after"] is True and r["banner"] == "The Powder Room", str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD, L = G.L, p = G.players[0], lan = G.players[3]; G.enemies.forEach(e => e.alive = false);
+            L.hidden = []; const tx = 20, ty = 10; L.map[ty * MW + tx] = E; L.hidden.push(ty * MW + tx);
+            G.players.forEach(q => { q.x = 2 * T; q.y = 2 * T; }); p.x = tx * T; p.y = (ty + 2) * T; updateLevelFeatures(1 / 60); const notLantern = L.map[ty * MW + tx];
+            lan.x = tx * T; lan.y = (ty + 2) * T; updateLevelFeatures(1 / 60); return { lantern: lan.cls, notLantern, after: L.map[ty * MW + tx] === PLAT, left: L.hidden.length }; }""")
+        check("only a Lanternkeeper's light reveals a hidden ledge", r["lantern"] == "lantern" and r["notLantern"] == 0 and r["after"] and r["left"] == 0, str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD, L = G.L, p = G.players[0]; let shrooms = 0;
+            for (let i = 0; i < 20; i++) shrooms += genLevel(1).decor.filter(d => d.kind === 'shroom').length;
+            const m = L.decor.find(d => d.kind === 'shroom'); if (!m) return { shrooms, vy: 'none here' };
+            p.x = m.tx * T + 3; p.y = (m.ty + 1) * T - p.h; p.vx = 0; p.vy = 10; p.in = BLANK; p.pr = {}; updatePlayer(p, 1 / 60, true, true); return { shrooms, vy: p.vy }; }""")
+        check("Mossy Mines have bouncy mushrooms that launch you", r["shrooms"] >= 20 and isinstance(r["vy"], (int, float)) and r["vy"] < -400, str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD; startLevel(3, false); const L = G.L, p = G.players[0]; G.enemies.forEach(e => e.alive = false);
+            const c = L.decor.find(d => d.kind === 'crystal' && L.map[d.ty * MW + d.tx] === E); if (!c) return 'no crystal';
+            const before = !!c.lit; p.x = c.tx * T + 3; p.y = c.ty * T + 2; updateLevelFeatures(1 / 60);
+            const pr = { kind: 'spark', x: c.tx * T + 8, y: c.ty * T + 10, vx: 200, vy: 0, life: 1 }; G.projectiles.push(pr); updateLevelFeatures(1 / 60);
+            return { biome: L.biome, before, lit: c.lit, bounced: pr.vx < 0 }; }""")
+        check("Crystal Caverns crystals glow when touched and bounce sparks", r == {"biome": "crystal", "before": False, "lit": True, "bounced": True}, str(r))
+
+        r = await pg.evaluate("""() => { const G = window.__PPD; G.setPool = ['grotto', 'camp', 'dark', 'powder']; G.campaignId = G.campaignId || 'ctest';
+            const s = serializeCampaign(1, false); return JSON.parse(s.json).setPool; }""")
+        check("a save remembers the campaign's set-piece order", r == ["grotto", "camp", "dark", "powder"], str(r))
+        check("no page errors (level design)", not errors, "; ".join(errors[:3]))
         await b.close()
 
     print(f"\n{len(FAILS)} failed" if FAILS else "\nAll checks passed")
