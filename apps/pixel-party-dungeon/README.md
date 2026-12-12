@@ -68,9 +68,14 @@ design is a 10-level campaign.
 - **Dice you can watch.** Every roll, including enemy rolls and death saves,
   appears big at the top of the screen with its bonus, total and target, built
   for an audience on the couch or a stream.
-- **Four classes.** Shieldbearer, Shadowstep, Sparkcaster and Lanternkeeper,
-  each with an exploration trick, an attack and an ability.
-- **Gear with magic.** Weapon, off-hand, armor and trinket slots; 12 item
+- **Eight classes.** Shieldbearer, Shadowstep, Sparkcaster, Lanternkeeper,
+  Ranger, Beastcaller, Songweaver and Brawler, each with an exploration trick,
+  an attack and an ability. The Beastcaller's fox takes its own turn in battle
+  and rolls death saves.
+- **Bonus paths.** Every level has a high perch with a chest (Ranger grapple,
+  Brawler wall-jump, Shadowstep double jump, or a rope). With a Songweaver in
+  the party, a music vault holds an extra chest. Neither is needed to finish.
+- **Gear with magic.** Weapon, off-hand, armor and trinket slots; 20 item
   types; five rarities; 15 magic effects (Sparky, Frosty, Feather-light,
   Springy and more) that hook into combat, movement and healing.
 - **Treasure maps.** Spend gold at camp to plant a chosen magical item in a
