@@ -41,6 +41,7 @@ export default async function NotePage({
         initialTitle={note.title}
         initialTitleSource={note.title_source}
         initialFolderId={note.folder_id}
+        initialChapterNumber={note.chapter_number}
         initialTags={note.tags}
         allFolders={foldersRepo.listAll()}
         allTagNames={tagsRepo.listAll().map((t) => t.name)}

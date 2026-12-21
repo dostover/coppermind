@@ -25,12 +25,12 @@ export function NewFolderForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: trimmed }),
       });
-      if (!res.ok) throw new Error(await extractErrorMessage(res, "Could not create folder."));
+      if (!res.ok) throw new Error(await extractErrorMessage(res, "Could not create project."));
       setName("");
       setOpen(false);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create folder.");
+      setError(err instanceof Error ? err.message : "Could not create project.");
     } finally {
       setSaving(false);
     }
@@ -39,7 +39,7 @@ export function NewFolderForm() {
   if (!open) {
     return (
       <button type="button" className="folder-pill new-folder" onClick={() => setOpen(true)}>
-        + New folder
+        + New project
       </button>
     );
   }
@@ -49,7 +49,7 @@ export function NewFolderForm() {
       <input
         className="field"
         autoFocus
-        placeholder="Folder name"
+        placeholder="Project name"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {

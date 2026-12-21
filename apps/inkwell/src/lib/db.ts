@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import type { WritingExtent } from "./textRegions";
+import { chapterFromText } from "./chapters";
 import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
@@ -338,6 +339,34 @@ if (!pageColumns.some((c) => c.name === "transcription_removed")) {
   db.exec(`ALTER TABLE note_pages ADD COLUMN transcription_removed INTEGER NOT NULL DEFAULT 0`);
 }
 
+// chapter_number (2026-12-21): a note's place in its project (folder) on the
+// Library's shelves. Filled once here from the title, or for an untitled
+// note its first line; after that from the title when one is saved, or set
+// by hand on the note page (lib/chapters.ts).
+const noteColumnsForChapter = db.prepare(`PRAGMA table_info(notes)`).all() as { name: string }[];
+if (!noteColumnsForChapter.some((c) => c.name === "chapter_number")) {
+  db.exec(`ALTER TABLE notes ADD COLUMN chapter_number INTEGER`);
+  const rows = db
+    .prepare(
+      `SELECT notes.id AS id, notes.title AS title,
+              (SELECT segments_current FROM note_pages WHERE note_pages.note_id = notes.id
+               ORDER BY page_number ASC LIMIT 1) AS first_page
+       FROM notes`
+    )
+    .all() as { id: string; title: string | null; first_page: string | null }[];
+  const set = db.prepare(`UPDATE notes SET chapter_number = ? WHERE id = ?`);
+  for (const row of rows) {
+    let firstLine: string | null = null;
+    try {
+      firstLine = (JSON.parse(row.first_page ?? "[]") as { text?: string }[])[0]?.text?.slice(0, 60) ?? null;
+    } catch {
+      firstLine = null;
+    }
+    const chapter = chapterFromText(row.title) ?? chapterFromText(firstLine);
+    if (chapter !== null) set.run(chapter, row.id);
+  }
+}
+
 // writing_extent (2026-12-21): JSON [top, bottom], where the handwriting
 // starts and ends on this page's upright photo as fractions of its height
 // (lib/writingExtent.ts). The review screen places each segment's close-up
@@ -411,6 +440,7 @@ export interface NoteRow {
   revised_text: string | null;
   revised_synced_at: string | null;
   deleted_at: string | null;
+  chapter_number: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -624,6 +654,10 @@ export const notesRepo = {
         id
       );
     }
+  },
+
+  setChapterNumber(id: string, chapter: number | null, updatedAt: string): void {
+    db.prepare(`UPDATE notes SET chapter_number = ?, updated_at = ? WHERE id = ?`).run(chapter, updatedAt, id);
   },
 
   // folderId: null clears the folder (moves the note to "no folder").

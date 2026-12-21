@@ -2,11 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { notesRepo, foldersRepo } from "@/lib/db";
 import { NewFolderForm } from "@/components/NewFolderForm";
-import { GoogleConnectionControl } from "@/components/GoogleConnectionControl";
+import { LibraryShelves, Shelf } from "@/components/LibraryShelves";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TrashNoteActions } from "@/components/TrashNoteActions";
-import { GOOGLE_OAUTH_CONFIGURED } from "@/lib/config";
-import { isGoogleConnected } from "@/lib/google/oauth";
 import { AskAnswer } from "@/components/AskAnswer";
 import { looksLikeQuestion, queryTerms, searchNotes, type MatchKind } from "@/lib/search";
 import { SEMANTIC_SEARCH_CONFIGURED } from "@/lib/embeddings";
@@ -70,7 +68,7 @@ export default async function LibraryPage({
 }: {
   searchParams: Promise<{ q?: string; folder?: string; ask?: string; googleConnected?: string; googleError?: string }>;
 }) {
-  const { q, folder, ask, googleError } = await searchParams;
+  const { q, folder, ask } = await searchParams;
   const isTrash = folder === "trash";
   // folder: absent = All notes, "none" = unfiled only, "trash" = Trash view,
   // else a folder id - mirrors GET /api/notes' folder param.
@@ -93,7 +91,14 @@ export default async function LibraryPage({
 
   return (
     <div>
-      <h1>{isTrash ? "Trash" : "Library"}</h1>
+      <div className="library-head">
+        <h1>{isTrash ? "Trash" : folderId === undefined || query ? "Library" : folderId === null ? "Loose pages" : activeFolderName}</h1>
+        {!isTrash && (
+          <Link href="/upload" className="button">
+            + Capture pages
+          </Link>
+        )}
+      </div>
       <form className="card search-form" style={{ marginBottom: "1.5rem" }}>
         {folder && <input type="hidden" name="folder" value={folder} />}
         <div className="search-row">
@@ -126,51 +131,25 @@ export default async function LibraryPage({
 
       {showAnswer && <AskAnswer key={query} question={query} />}
 
-      <div className="folder-bar">
-        <Link href="/library" className={`folder-pill${folderId === undefined && !isTrash ? " active" : ""}`}>
-          All notes
-        </Link>
-        <Link
-          href="/library?folder=none"
-          className={`folder-pill${folderId === null ? " active" : ""}`}
-        >
-          Unfiled
-        </Link>
-        {folders.map((f) => (
-          <Link
-            key={f.id}
-            href={`/library?folder=${f.id}`}
-            className={`folder-pill${folderId === f.id ? " active" : ""}`}
-          >
-            {f.name}
-          </Link>
-        ))}
-        <NewFolderForm />
-        <Link href="/library?folder=trash" className={`folder-pill trash-pill${isTrash ? " active" : ""}`}>
-          Trash
-        </Link>
-      </div>
+      {!isTrash && !query && folderId === undefined && (
+        <LibraryShelves notes={notes} folders={folders} />
+      )}
 
-      {!isTrash && (
-        <div className="card" style={{ marginBottom: "1.5rem", padding: "1.1rem 1.25rem" }}>
-          {notes.length > 0 && (
-            <p style={{ marginBottom: "0.6rem" }}>
-              <a className="button secondary" href="/api/export">
-                Export all notes
-              </a>{" "}
-              <span className="muted">
-                Downloads a zip with every note&apos;s transcription and original photo - a full
-                local backup. To send an individual note somewhere you can read/share it online,
-                connect Google Docs below and use the Export button on that note.
-              </span>
-            </p>
-          )}
-          <GoogleConnectionControl
-            configured={GOOGLE_OAUTH_CONFIGURED}
-            connected={isGoogleConnected()}
-            errorFromCallback={googleError ?? null}
-          />
-        </div>
+      {!isTrash && !query && folderId !== undefined && (
+        <Shelf
+          title={folderId === null ? "Loose pages" : activeFolderName}
+          notes={notes}
+          showAll
+        />
+      )}
+
+      {!isTrash && !query && (
+        <p className="library-footer">
+          <NewFolderForm />
+          <Link href="/library?folder=trash" className="folder-pill trash-pill">
+            Trash
+          </Link>
+        </p>
       )}
 
       {isTrash && notes.length > 0 && (
@@ -180,7 +159,7 @@ export default async function LibraryPage({
         </p>
       )}
 
-      {notes.length === 0 && (
+      {notes.length === 0 && (isTrash || query || folderId === undefined) && (
         <div className="empty-state">
           <p className="muted" style={{ margin: 0 }}>
             {isTrash
@@ -194,7 +173,9 @@ export default async function LibraryPage({
         </div>
       )}
 
-      {isTrash
+      {!isTrash && !query
+        ? null
+        : isTrash
         ? notes.map((note) => {
             const bodyText = visibleText(note.segmentsCurrent);
             return (
