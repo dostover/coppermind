@@ -109,7 +109,6 @@ export function Nav() {
     <>
       <nav className={`sidebar${collapsed ? " collapsed" : ""}`}>
         <Link href="/" className="brand">
-          <span aria-hidden="true">🖋️</span>
           <span className="brand-label">Inkwell</span>
         </Link>
         <Link href="/upload" className={linkClass("/upload")}>

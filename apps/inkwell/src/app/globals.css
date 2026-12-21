@@ -1,49 +1,49 @@
-/* Palette: an ink-on-paper ramp, darkest to lightest. Used both as raw brand
-   tokens (rarely referenced directly) and as the semantic tokens below them,
-   which is what every rule in this file actually uses - so retuning the look
-   later only means changing this block. Direction: soft/rounded (Notion/
-   Craft-adjacent) - a tinted canvas behind white rounded surfaces, pill
-   buttons/chips, generous radii - picked over a minimal/borders-only or a
-   bold high-contrast direction after comparing all three live.
-*/
+/* Palette: "writer's desk" (2026-12-20) - warm paper ground, ink-blue
+   accent, serif for the user's own writing and headings, a quiet sans for
+   controls. Replaced the earlier soft/rounded slate look (white pill cards on
+   a cool tint), which read as a generic template. Every rule below uses the
+   semantic tokens, so retuning the look only means changing this block.
+   Raw names are kept so older rules that reference them still resolve. */
 :root {
-  --ink-black: #0d1b2a;
-  --prussian-blue: #1b263b;
-  --dusk-blue: #415a77;
-  --dusty-denim: #778da9;
-  --alabaster: #e0e1dd;
+  --ink-black: #1e2a3a;
+  --prussian-blue: #1f3a63;
+  --dusk-blue: #2b4c7e;
+  --dusty-denim: #b7ab93;
+  --alabaster: #eae2d2;
 
-  --bg: #eef1f5;
-  --surface: #ffffff;
-  --surface-alt: #e4e9f0;
-  --ink: var(--ink-black);
-  --muted: var(--dusk-blue);
-  --accent: var(--dusk-blue);
-  --accent-strong: var(--prussian-blue);
-  --accent-tint: #dde6f0;
-  --border: #dde3ea;
-  --border-strong: var(--dusty-denim);
+  --bg: #f5f0e6;
+  --surface: #fbf8f2;
+  --surface-alt: #eae2d2;
+  --ink: #1e2a3a;
+  --prose: #22262c;
+  --muted: #5e584d;
+  --accent: #2b4c7e;
+  --accent-strong: #1e2a3a;
+  --accent-tint: #dde5f0;
+  --border: #e2d9c8;
+  --border-strong: #cfc4af;
 
-  --flag-bg: #fdf1d8;
-  --flag-border: #d99a2b;
-  --danger: #a33737;
-  --danger-bg: #fbeaea;
-  --danger-border: #dcb3b3;
-  --success: #1f6b45;
-  --success-bg: #e5f3ea;
-  --success-dot: #2f8f5b;
+  --flag-bg: #f6e7c8;
+  --flag-border: #a8691c;
+  --flag-ink: #7a4a10;
+  --danger: #9b2f2f;
+  --danger-bg: #f6e1dc;
+  --danger-border: #d9b3aa;
+  --success: #2f5130;
+  --success-bg: #e1eadb;
+  --success-dot: #4e7a4e;
 
-  --radius-sm: 10px;
-  --radius: 14px;
-  --radius-lg: 22px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
   --radius-pill: 999px;
 
-  /* Tinted (blue, not black) shadows - a small thing that reads as
-     "considered" rather than a default drop-shadow dropped on everything. */
-  --shadow-sm: 0 1px 2px rgba(65, 90, 119, 0.08), 0 2px 6px rgba(65, 90, 119, 0.06);
-  --shadow-md: 0 10px 28px rgba(65, 90, 119, 0.16), 0 2px 8px rgba(65, 90, 119, 0.08);
+  /* Warm, low shadows: paper on a desk, not cards floating on glass. */
+  --shadow-sm: 0 1px 2px rgba(30, 42, 58, 0.06);
+  --shadow-md: 0 1px 2px rgba(30, 42, 58, 0.08), 0 8px 24px rgba(30, 42, 58, 0.08);
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-serif: var(--font-source-serif), "Iowan Old Style", Georgia, "Times New Roman", serif;
 
   --sidebar-width: 15rem;
   --sidebar-collapsed-width: 4.5rem;
@@ -65,9 +65,9 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--font-sans);
-  font-weight: 800;
-  color: var(--ink-black);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--ink);
   line-height: 1.25;
   margin: 0 0 0.6em;
   letter-spacing: -0.015em;
@@ -128,8 +128,9 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 800;
-  font-size: 1.15rem;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 1.5rem;
   letter-spacing: -0.01em;
   color: var(--ink-black);
   text-decoration: none;
@@ -381,7 +382,7 @@ main {
 .home-step-number {
   margin: 0 0 0.15rem;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--dusty-denim);
@@ -490,13 +491,13 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  background: var(--dusk-blue);
-  color: #ffffff;
-  border: none;
-  border-radius: var(--radius-pill);
-  padding: 0.65rem 1.4rem;
-  font-size: 0.95rem;
-  font-weight: 700;
+  background: var(--accent);
+  color: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.6rem 1.1rem;
+  font-size: 0.92rem;
+  font-weight: 500;
   font-family: inherit;
   cursor: pointer;
   text-decoration: none;
@@ -518,23 +519,25 @@ main {
 }
 
 .button.secondary {
-  background: var(--accent-tint);
-  color: var(--accent-strong);
-  border: none;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
 }
 
 .button.secondary:hover:not(:disabled) {
-  background: #cfdcea;
+  background: var(--surface-alt);
+  box-shadow: none;
 }
 
 .button.danger {
-  background: var(--danger-bg);
+  background: transparent;
   color: var(--danger);
-  border: none;
+  border: 1px solid var(--danger-border);
 }
 
 .button.danger:hover:not(:disabled) {
-  background: #f6d9d9;
+  background: var(--danger-bg);
+  box-shadow: none;
 }
 
 .field {
@@ -562,7 +565,7 @@ main {
   border-radius: var(--radius-pill);
   border: 1px solid var(--flag-border);
   background: var(--flag-bg);
-  color: #7a5a10;
+  color: var(--flag-ink);
 }
 
 .transcription {
@@ -609,7 +612,8 @@ main {
 
 .flow textarea.segment-input.flagged {
   background: var(--flag-bg);
-  border: 1px solid var(--flag-border);
+  box-shadow: inset 0 -2px 0 var(--flag-border);
+  border-radius: 3px;
 }
 
 .flow textarea.segment-input.crossed-out {
@@ -637,7 +641,7 @@ main {
 }
 
 .note-page-label {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--dusk-blue);
   text-transform: uppercase;
   font-size: 0.75rem;
@@ -877,8 +881,9 @@ main {
 }
 
 .note-card strong {
-  font-size: 1.08rem;
-  font-weight: 800;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 
 .muted {
@@ -923,8 +928,8 @@ main {
 }
 
 .folder-pill.active {
-  color: #ffffff;
-  background: var(--dusk-blue);
+  color: var(--surface);
+  background: var(--accent);
 }
 
 .folder-pill.new-folder {
@@ -979,8 +984,8 @@ main {
   padding: 0.25rem 0.7rem;
   border-radius: var(--radius-pill);
   border: none;
-  background: var(--accent-tint);
-  color: var(--prussian-blue);
+  background: var(--surface-alt);
+  color: var(--muted);
   margin-right: 0.3rem;
 }
 
@@ -990,11 +995,11 @@ main {
 
 .tag-ai-label {
   font-size: 0.65rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--dusk-blue);
   border-radius: 4px;
   padding: 0 0.25rem;
-  background: #ffffffa8;
+  background: var(--surface);
 }
 
 .tag-remove {
@@ -1317,7 +1322,7 @@ main {
     background: var(--dusk-blue);
     color: #ffffff;
     font-size: 1.7rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
     text-decoration: none;
     box-shadow: var(--shadow-md);
@@ -1396,7 +1401,7 @@ main {
 .ask-label {
   margin: 0 0 0.5rem;
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--dusk-blue);
@@ -1420,7 +1425,7 @@ main {
   margin: 0 0.1rem;
   padding: 0 0.3rem;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25rem;
   text-align: center;
   vertical-align: super;
@@ -1538,7 +1543,7 @@ main {
   align-items: center;
   justify-content: center;
   font-size: 0.7rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--muted);
   border: 1px solid var(--border);
 }
@@ -1672,7 +1677,7 @@ main {
   align-items: center;
   gap: 0.4rem;
   font-size: 0.8rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.15rem 0.65rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -1747,4 +1752,89 @@ main {
   align-items: center;
   gap: 0.75rem;
   margin: 1.5rem 0;
+}
+
+/* Writer's desk (2026-12-20): the user's own words - transcriptions, the
+   revised Docs text, Ask answers and library snippets - are set in the serif
+   so the app reads like a manuscript; controls and metadata stay in the sans. */
+.flow textarea.segment-input,
+.note-page-text,
+.revised-text,
+.ask-text,
+.note-card-snippet {
+  font-family: var(--font-serif);
+  color: var(--prose);
+}
+
+.note-page-text {
+  font-size: 1.12rem;
+  line-height: 1.7;
+}
+
+.note-card-snippet {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.revised-text,
+.ask-text {
+  font-size: 1.08rem;
+  line-height: 1.7;
+}
+
+/* The rail sits on the same paper as the page, divided by a hairline. */
+.sidebar {
+  background: var(--bg);
+}
+
+.sidebar a.active,
+.sidebar a:not(.brand):hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.card {
+  box-shadow: none;
+}
+
+.note-card:hover {
+  box-shadow: var(--shadow-md);
+  transform: none;
+  border-color: var(--border-strong);
+}
+
+.folder-pill {
+  background: transparent;
+  border: 1px solid var(--border);
+}
+
+.folder-pill:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.tag-chip.ai-suggested {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.hero {
+  text-align: left;
+}
+
+.hero p {
+  margin-left: 0;
+}
+
+.hero-rule {
+  margin: 0 0 1.5rem;
+  background: var(--accent);
+  height: 2px;
+}
+
+.field:focus-visible {
+  border-color: var(--accent);
+}
+
+:focus-visible {
+  outline-color: var(--accent);
 }

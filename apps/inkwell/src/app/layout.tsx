@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import "./globals.css";
+
+// Serif for the user's writing and headings, sans for controls. next/font
+// self-hosts both at build time, so the running app makes no font requests.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const sourceSerif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-serif", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Inkwell",
@@ -9,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${inter.variable} ${sourceSerif.variable}`}>
       <body>
         <div className="app-shell">
           <Nav />
