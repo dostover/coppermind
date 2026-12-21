@@ -35,7 +35,6 @@ export default async function NotePage({
 
   return (
     <div>
-      <h1>{note.title ?? "Untitled note"}</h1>
       <ReviewEditor
         noteId={note.id}
         pages={note.pages}

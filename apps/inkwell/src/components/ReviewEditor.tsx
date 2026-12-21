@@ -466,6 +466,33 @@ export function ReviewEditor({
   const flaggedCount = allSegments.filter((s) => s.reviewRequired).length;
   const crossedOutCount = allSegments.filter((s) => s.crossedOut).length;
 
+  // Writer's-desk layout (2026-12-20): Review edits against the photos, Read
+  // shows the note as plain prose, Docs shows the reworked Google Docs text.
+  // Switching views never touches the edits - they live in pageStates.
+  const [view, setView] = useState<"review" | "read" | "docs">("review");
+  // A tab switch starts the new view at the top, not wherever the last one
+  // was scrolled to.
+  function showView(next: "review" | "read" | "docs") {
+    setView(next);
+    window.scrollTo({ top: 0 });
+  }
+  const currentFolder = folderId ? allFolders.find((f) => f.id === folderId) : undefined;
+
+  // The header's and each page's "..." menus are <details> elements: close
+  // one after an item is picked, and close any open one on a click elsewhere.
+  function closeMenu(e: React.MouseEvent<HTMLElement>) {
+    (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+  }
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      document.querySelectorAll<HTMLDetailsElement>("details.menu[open]").forEach((d) => {
+        if (!d.contains(e.target as Node)) d.removeAttribute("open");
+      });
+    }
+    document.addEventListener("click", handleOutsideClick);
+    return () => document.removeEventListener("click", handleOutsideClick);
+  }, []);
+
   // Per-page "seed once" sync: a page whose local status isn't yet
   // 'ready_for_review' adopts whatever the latest data says (still working,
   // now ready, or now errored). The moment a page reaches 'ready_for_review'
@@ -623,6 +650,47 @@ export function ReviewEditor({
   // it's literally the same handwritten span just divided in two. Cursor
   // lands at the very start of the new segment, matching where the text
   // that used to follow the cursor now begins.
+  // Flag navigator: jump to the next/previous segment still marked for
+  // review, in reading order across pages. Moving focus is what opens the
+  // segment for editing, so this reuses requestFocus.
+  const flaggedSegmentCount = flaggedCount;
+  function goToFlag(step: 1 | -1) {
+    const order = allSegments.map((s) => s.id);
+    const flagged = allSegments.filter((s) => s.reviewRequired);
+    if (flagged.length === 0) return;
+    const here = activeSegmentId ? order.indexOf(activeSegmentId) : -1;
+    const target =
+      step === 1
+        ? (flagged.find((s) => order.indexOf(s.id) > here) ?? flagged[0])
+        : ([...flagged].reverse().find((s) => here === -1 || order.indexOf(s.id) < here) ??
+          flagged[flagged.length - 1]);
+    setView("review");
+    requestFocus(target.id, 0);
+    // Focus alone scrolls only as far as needed, which can leave the word
+    // under the sticky header or the flag bar; centre it instead.
+    setTimeout(() => {
+      textareaRefs.current.get(target.id)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 50);
+  }
+  const flagPosition = activeSegmentId
+    ? allSegments.filter((s) => s.reviewRequired).findIndex((s) => s.id === activeSegmentId) + 1
+    : 0;
+  const goToFlagRef = useRef(goToFlag);
+  useEffect(() => {
+    goToFlagRef.current = goToFlag;
+  });
+  // Option+Down / Option+Up (Alt on other keyboards) move between flags from
+  // anywhere on the page, including from inside a segment being edited.
+  useEffect(() => {
+    function handleFlagKeys(e: KeyboardEvent) {
+      if (!e.altKey || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      e.preventDefault();
+      goToFlagRef.current(e.key === "ArrowDown" ? 1 : -1);
+    }
+    window.addEventListener("keydown", handleFlagKeys);
+    return () => window.removeEventListener("keydown", handleFlagKeys);
+  }, []);
+
   function handleSplitSegment(pageId: string, segmentId: string, selStart: number, selEnd: number) {
     const newId = generateSegmentId();
     setPageStates((prev) =>
@@ -1149,7 +1217,210 @@ export function ReviewEditor({
   }
 
   return (
-    <div>
+    <div className="note-view">
+      <header className="note-header">
+        <div className="note-header-main">
+          <p className="note-breadcrumb">
+            <a href={folderId ? `/library?folder=${folderId}` : "/library?folder=none"}>
+              {currentFolder?.name ?? "Unfiled"}
+            </a>
+          </p>
+          <h1 className="title-row">
+            <input
+              className="note-title-input"
+              aria-label="Title"
+              placeholder="Untitled note"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            {titleIsAiSuggested && title.trim() && (
+              <span className="tag-ai-label title-ai-label" title="Suggested automatically - edit to make it yours">
+                AI
+              </span>
+            )}
+          </h1>
+          <div className="note-chips">
+            <span>
+              {pageStates.length} page{pageStates.length === 1 ? "" : "s"}
+            </span>
+            {flaggedCount > 0 && (
+              <span className="chip chip-flag">{flaggedCount} to check</span>
+            )}
+            {revisedText ? (
+              <span className="chip chip-docs">Revised in Docs</span>
+            ) : googleDocUrl ? (
+              <span className="chip chip-done">Exported to Docs</span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="view-tabs" role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === "review"} onClick={() => showView("review")}>
+            Review
+          </button>
+          <button type="button" role="tab" aria-selected={view === "read"} onClick={() => showView("read")}>
+            Read
+          </button>
+          {googleDocUrl && (
+            <button type="button" role="tab" aria-selected={view === "docs"} onClick={() => showView("docs")}>
+              Docs revision
+            </button>
+          )}
+        </div>
+
+        <div className="note-header-actions">
+          {hasAnyReadyPage && (
+            <button className="button" onClick={handleSave} disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          )}
+          {hasAnyReadyPage &&
+            googleConfigured &&
+            (googleConnected ? (
+              <button
+                className="button secondary"
+                onClick={() => handleExportToGoogle()}
+                disabled={exportingToGoogle}
+              >
+                {exportingToGoogle ? "Exporting…" : googleDocUrl ? "Re-export to Docs" : "Export to Docs"}
+              </button>
+            ) : (
+              <a className="button secondary" href="/api/integrations/google/connect">
+                Connect Google Docs
+              </a>
+            ))}
+          <details className="menu">
+            <summary className="button secondary menu-trigger" aria-label="More actions">
+              ⋯
+            </summary>
+            <div className="menu-list">
+              {hasAnyReadyPage && (
+                <button type="button" onClick={(e) => { closeMenu(e); handleCopyNote(); }}>
+                  Copy text
+                </button>
+              )}
+              {googleDocUrl && (
+                <a href={googleDocUrl} target="_blank" rel="noopener noreferrer" onClick={closeMenu}>
+                  Open in Google Docs
+                </a>
+              )}
+              {googleDocUrl && googleConnected && (
+                <button
+                  type="button"
+                  onClick={(e) => { closeMenu(e); void handleSyncFromGoogle(); }}
+                  disabled={syncingFromGoogle}
+                >
+                  {syncingFromGoogle ? "Checking Google Docs…" : "Check Google Docs now"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="menu-danger"
+                onClick={(e) => { closeMenu(e); void handleDelete(); }}
+                disabled={deleting}
+              >
+                {deleting ? "Moving to Trash…" : "Move to Trash"}
+              </button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      {hasAnyReadyPage && (
+        <div className="note-organize">
+          <div className="organize-row">
+            <label className="muted" htmlFor="folder-select">
+              Folder
+            </label>
+            <select
+              id="folder-select"
+              className="field folder-select"
+              value={folderId ?? ""}
+              onChange={(e) => {
+                setFolderId(e.target.value || null);
+                setSavedMessage(null);
+              }}
+            >
+              <option value="">No folder</option>
+              {allFolders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="tags-editor">
+            {tags.map((t) => (
+              <span key={t.id} className={`tag-chip${t.source === "ai" ? " ai-suggested" : ""}`}>
+                {t.name}
+                {t.source === "ai" && <span className="tag-ai-label">AI</span>}
+                <button
+                  type="button"
+                  className="tag-remove"
+                  aria-label={`Remove tag ${t.name}`}
+                  onClick={() => removeTag(t.id)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              className="tag-input"
+              list="tag-suggestions"
+              placeholder="Add a tag…"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addTag(tagInput);
+                }
+              }}
+            />
+            <datalist id="tag-suggestions">
+              {allTagNames.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+      )}
+
+      {view === "read" && (
+        <article className="read-view">
+          {pageStates
+            .filter((p) => p.status === "ready_for_review" && !p.transcriptionRemoved)
+            .map((p) =>
+              toLines(withoutCrossedOut(p.segments))
+                .map((line) => ({ id: line.segments[0].id, text: lineText(line.segments) }))
+                .filter((line) => line.text)
+                .map((line) => <p key={line.id}>{line.text}</p>)
+            )}
+          {!hasAnyReadyPage && <p className="muted">Nothing to read yet - the pages are still being transcribed.</p>}
+        </article>
+      )}
+
+      {view === "docs" && googleDocUrl && (
+        <section className="docs-view">
+          <p className="docs-view-note">
+            {revisedText
+              ? `This is the reworked version from Google Docs${revisedSyncedAt ? `, read ${new Date(revisedSyncedAt).toLocaleString()}` : ""}. Search and Ask use it. Edit it in Google Docs; your handwritten draft stays as written.`
+              : `The Doc still matches this draft. Rework it in Google Docs and the new version will show up here: Inkwell reads the Doc when you open this note or ask a question${revisedSyncedAt ? ` (last checked ${new Date(revisedSyncedAt).toLocaleString()})` : ""}.`}{" "}
+            <a href={googleDocUrl} target="_blank" rel="noopener noreferrer">
+              Open in Google Docs
+            </a>
+          </p>
+          {revisedText && <div className="revised-text">{revisedText}</div>}
+          {googleSyncError && (
+            <p className="toast error" role="alert">
+              ⚠ {googleSyncError}
+            </p>
+          )}
+        </section>
+      )}
+
+      {view === "review" && (
+      <>
       {anyPageWorking && pageStates.length > 1 && (
         // Real, not simulated: a genuine count of pages that have left the
         // queue (one way or another) out of the note's total - see
@@ -1182,41 +1453,58 @@ export function ReviewEditor({
         const activeRegion = page.segments.find((s) => s.id === activeSegmentId)?.sourceRegion;
         return (
           <div key={page.id} className="note-page-block">
-            {pageStates.length > 1 && (
-              <div className="note-page-header">
-                <p className="muted note-page-label">
-                  Page {pageIndex + 1} of {pageStates.length}
-                </p>
-                <button
-                  type="button"
-                  className="page-move-button"
-                  onClick={() => handleMovePage(pageIndex, -1)}
-                  disabled={pageIndex === 0 || anyPageWorking || reorderingPages}
-                  title={
-                    anyPageWorking
-                      ? "Pages can be moved once every page has finished processing"
-                      : "Move this page (photo and text) earlier"
-                  }
-                  aria-label={`Move page ${pageIndex + 1} earlier`}
-                >
-                  ↑ Move up
-                </button>
-                <button
-                  type="button"
-                  className="page-move-button"
-                  onClick={() => handleMovePage(pageIndex, 1)}
-                  disabled={pageIndex === pageStates.length - 1 || anyPageWorking || reorderingPages}
-                  title={
-                    anyPageWorking
-                      ? "Pages can be moved once every page has finished processing"
-                      : "Move this page (photo and text) later"
-                  }
-                  aria-label={`Move page ${pageIndex + 1} later`}
-                >
-                  ↓ Move down
-                </button>
-              </div>
-            )}
+            <div className="note-page-header">
+              <p className="muted note-page-label">
+                Page {pageIndex + 1} of {pageStates.length}
+              </p>
+              <details className="menu page-menu">
+                <summary className="menu-trigger page-menu-trigger" aria-label={`Page ${pageIndex + 1} actions`}>
+                  ⋯
+                </summary>
+                <div className="menu-list">
+                  {pageStates.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => { closeMenu(e); void handleMovePage(pageIndex, -1); }}
+                        disabled={pageIndex === 0 || anyPageWorking || reorderingPages}
+                        title={anyPageWorking ? "Pages can be moved once every page has finished processing" : undefined}
+                      >
+                        Move page earlier
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { closeMenu(e); void handleMovePage(pageIndex, 1); }}
+                        disabled={pageIndex === pageStates.length - 1 || anyPageWorking || reorderingPages}
+                        title={anyPageWorking ? "Pages can be moved once every page has finished processing" : undefined}
+                      >
+                        Move page later
+                      </button>
+                    </>
+                  )}
+                  {page.status === "ready_for_review" && !page.imageRemoved && (
+                    <button
+                      type="button"
+                      className="menu-danger"
+                      onClick={(e) => { closeMenu(e); void handleDeleteImage(page.id); }}
+                      disabled={deletingImagePageIds.has(page.id)}
+                    >
+                      {deletingImagePageIds.has(page.id) ? "Deleting photo…" : "Delete original photo"}
+                    </button>
+                  )}
+                  {page.status === "ready_for_review" && !page.transcriptionRemoved && (
+                    <button
+                      type="button"
+                      className="menu-danger"
+                      onClick={(e) => { closeMenu(e); void handleDeleteTranscription(page.id); }}
+                      disabled={deletingTranscriptionPageIds.has(page.id)}
+                    >
+                      {deletingTranscriptionPageIds.has(page.id) ? "Deleting text…" : "Delete transcription"}
+                    </button>
+                  )}
+                </div>
+              </details>
+            </div>
 
             <div className="note-page-columns">
               <div className="note-page-image">
@@ -1313,16 +1601,6 @@ export function ReviewEditor({
                     </div>
                   )}
 
-                {page.status === "ready_for_review" && !page.imageRemoved && (
-                  <button
-                    type="button"
-                    className="button secondary delete-image-button"
-                    onClick={() => handleDeleteImage(page.id)}
-                    disabled={deletingImagePageIds.has(page.id)}
-                  >
-                    {deletingImagePageIds.has(page.id) ? "Deleting…" : "Delete original image"}
-                  </button>
-                )}
               </div>
 
               <div className="note-page-text">
@@ -1400,16 +1678,6 @@ export function ReviewEditor({
                   </div>
                 )}
 
-                {page.status === "ready_for_review" && !page.transcriptionRemoved && (
-                  <button
-                    type="button"
-                    className="button secondary delete-transcription-button"
-                    onClick={() => handleDeleteTranscription(page.id)}
-                    disabled={deletingTranscriptionPageIds.has(page.id)}
-                  >
-                    {deletingTranscriptionPageIds.has(page.id) ? "Deleting…" : "Delete transcription"}
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -1449,6 +1717,8 @@ export function ReviewEditor({
           </p>
         )}
       </div>
+      </>
+      )}
 
       {popoutVisible && popoutPage && popoutRegion && (
         // A real modal again (2026-09-16: now that opening it is a
@@ -1506,98 +1776,26 @@ export function ReviewEditor({
         </div>
       )}
 
-      {hasAnyReadyPage && (
+      {hasAnyReadyPage && view === "review" && (
         <>
-          <div className="title-row">
-            <input
-              className="field"
-              placeholder="Untitled note"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            {titleIsAiSuggested && title.trim() && (
-              <span className="tag-ai-label title-ai-label" title="Suggested automatically - edit to make it yours">
-                AI
-              </span>
-            )}
-          </div>
           {titleIsAiSuggested && title.trim() && (
             <p className="muted">
-              This title was suggested automatically - edit it above, or save to keep it.
+              The title was suggested automatically - edit it at the top, or save to keep it.
             </p>
           )}
-
-          <div className="organize-row">
-            <label className="muted" htmlFor="folder-select">
-              Folder:
-            </label>
-            <select
-              id="folder-select"
-              className="field folder-select"
-              value={folderId ?? ""}
-              onChange={(e) => {
-                setFolderId(e.target.value || null);
-                setSavedMessage(null);
-              }}
-            >
-              <option value="">No folder</option>
-              {allFolders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="tags-editor">
-            {tags.map((t) => (
-              <span key={t.id} className={`tag-chip${t.source === "ai" ? " ai-suggested" : ""}`}>
-                {t.name}
-                {t.source === "ai" && <span className="tag-ai-label">AI</span>}
-                <button
-                  type="button"
-                  className="tag-remove"
-                  aria-label={`Remove tag ${t.name}`}
-                  onClick={() => removeTag(t.id)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <input
-              className="tag-input"
-              list="tag-suggestions"
-              placeholder="Add a tag…"
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addTag(tagInput);
-                }
-              }}
-            />
-            <datalist id="tag-suggestions">
-              {allTagNames.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </div>
           {tags.some((t) => t.source === "ai") && (
             <p className="muted">
               Tags marked <span className="tag-ai-label">AI</span> were suggested automatically -
               remove any that don&apos;t fit, or just save to keep them.
             </p>
           )}
-
           <p className="muted">
             Press Enter within a line to split it in two, or Backspace at the start of a line to
             merge it into the one above.
           </p>
           {flaggedCount > 0 && (
             <p className="muted">
-              {flaggedCount} item{flaggedCount === 1 ? "" : "s"} still flagged for review - you
-              can save without resolving them.
+              Flagged words don&apos;t have to be fixed before you save.
             </p>
           )}
           {crossedOutCount > 0 && (
@@ -1608,42 +1806,6 @@ export function ReviewEditor({
             </p>
           )}
 
-          <div className="note-actions">
-            <button className="button" onClick={handleSave} disabled={saving}>
-              {saving ? "Saving..." : "Save"}
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={handleCopyNote}
-              title="Copy every page's text, without crossed-out words"
-            >
-              Copy text
-            </button>
-            {googleConfigured &&
-              (googleConnected ? (
-                <button
-                  className="button secondary"
-                  onClick={() => handleExportToGoogle()}
-                  disabled={exportingToGoogle}
-                >
-                  {exportingToGoogle
-                    ? "Exporting..."
-                    : googleDocUrl
-                      ? "Re-export to Google Docs"
-                      : "Export to Google Docs"}
-                </button>
-              ) : (
-                <a className="button secondary" href="/api/integrations/google/connect">
-                  Connect Google Docs to export
-                </a>
-              ))}
-            {googleDocUrl && (
-              <a href={googleDocUrl} target="_blank" rel="noopener noreferrer">
-                Open in Google Docs
-              </a>
-            )}
-          </div>
           {googleExportError && (
             <p className="toast error" role="alert">
               ⚠ {googleExportError}
@@ -1681,46 +1843,6 @@ export function ReviewEditor({
             </p>
           )}
 
-          {googleDocUrl && (
-            <section className="card revised-panel">
-              <div className="revised-panel-header">
-                <h2>Revised in Google Docs</h2>
-                {googleConnected && (
-                  <button
-                    className="button secondary"
-                    onClick={() => handleSyncFromGoogle()}
-                    disabled={syncingFromGoogle}
-                  >
-                    {syncingFromGoogle ? "Checking..." : "Check Google Docs now"}
-                  </button>
-                )}
-              </div>
-              {revisedText ? (
-                <>
-                  <p className="muted">
-                    Search and Ask use this reworked version for this note
-                    {revisedSyncedAt ? ` (last read ${new Date(revisedSyncedAt).toLocaleString()})` : ""}.
-                    Edit it in Google Docs; the draft above stays as you wrote it by hand.
-                  </p>
-                  <details>
-                    <summary>Show the revised text</summary>
-                    <div className="revised-text">{revisedText}</div>
-                  </details>
-                </>
-              ) : (
-                <p className="muted">
-                  The Doc still matches this draft. Rework it in Google Docs and the new version
-                  will show up here: Inkwell reads the Doc when you open this note or ask a question
-                  {revisedSyncedAt ? ` (last checked ${new Date(revisedSyncedAt).toLocaleString()})` : ""}.
-                </p>
-              )}
-              {googleSyncError && (
-                <p className="toast error" role="alert">
-                  ⚠ {googleSyncError}
-                </p>
-              )}
-            </section>
-          )}
         </>
       )}
 
@@ -1743,12 +1865,40 @@ export function ReviewEditor({
         </p>
       )}
 
-      <div className="danger-zone">
-        <button className="button danger" onClick={handleDelete} disabled={deleting}>
-          {deleting ? "Moving to Trash…" : "Move to Trash"}
-        </button>
-        <span className="muted danger-zone-hint">Recoverable from Trash in the Library sidebar.</span>
-      </div>
+      {view === "review" && flaggedSegmentCount > 0 && (
+        <div className="flag-bar" role="toolbar" aria-label="Flagged words">
+          <span>
+            {flagPosition > 0 ? (
+              <>
+                Flag <strong>{flagPosition}</strong> of {flaggedSegmentCount}
+              </>
+            ) : (
+              <>
+                <strong>{flaggedSegmentCount}</strong> to check
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label="Previous flagged word"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => goToFlag(-1)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            aria-label="Next flagged word"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => goToFlag(1)}
+          >
+            ↓
+          </button>
+          <span className="flag-bar-hint">⌥↓ next · ⌥↑ previous</span>
+        </div>
+      )}
     </div>
   );
 }
