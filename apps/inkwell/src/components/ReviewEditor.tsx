@@ -8,6 +8,7 @@ import type { FolderRow, NotePage, NoteTagView } from "@/lib/db";
 import { StatusBadge } from "@/components/StatusBadge";
 import { extractErrorMessage } from "@/lib/fetchError";
 import { visibleText, withoutCrossedOut } from "@/lib/crossedOut";
+import { regionsByText, type WritingExtent } from "@/lib/textRegions";
 
 // How many extra lines of context to show above and below the focused line
 // in the pop-out zoom's close-up (see verticalCrop() and popoutVisible
@@ -191,6 +192,7 @@ interface PageState {
   segments: TranscriptSegment[];
   imageRemoved: boolean;
   transcriptionRemoved: boolean;
+  writingExtent: WritingExtent | null;
   // The moment this page last flipped status (set by notePagesRepo.setTranscribing/
   // setTranscribed/setError - see jobs.ts) - used purely to show "how long
   // has this been running" while status is 'uploaded'/'transcribing' (see
@@ -213,8 +215,18 @@ function toPageState(p: NotePage): PageState {
     segments: p.status === "ready_for_review" ? p.segmentsCurrent : [],
     imageRemoved: p.imageRemoved,
     transcriptionRemoved: p.transcriptionRemoved,
+    writingExtent: p.writingExtent,
     updatedAt: p.updated_at,
   };
+}
+
+// Where a segment sits on its page's photo. Placed by its position in the
+// page's current text when the photo's writing has been measured (see
+// lib/textRegions.ts for why); otherwise the model's grid-cell region.
+function segmentRegion(page: PageState | undefined, segmentId: string | null): SourceRegion | undefined {
+  if (!page || !segmentId) return undefined;
+  const byText = regionsByText(page.segments, page.writingExtent).get(segmentId);
+  return byText ?? page.segments.find((s) => s.id === segmentId)?.sourceRegion;
 }
 
 // "12s" / "1m 05s" - deliberately coarse (whole seconds, no fractional/ms
@@ -417,7 +429,7 @@ export function ReviewEditor({
   }, []);
 
   const popoutPage = pageStates.find((p) => p.segments.some((s) => s.id === popoutSegmentId));
-  const popoutRegion = popoutPage?.segments.find((s) => s.id === popoutSegmentId)?.sourceRegion;
+  const popoutRegion = segmentRegion(popoutPage, popoutSegmentId);
   const popoutAspect = popoutPage ? imgAspects[popoutPage.id] : undefined;
   const popoutVisible = Boolean(
     popoutPage && popoutRegion && popoutAspect && !popoutPage.imageRemoved && popoutPage.imagePath
@@ -1125,7 +1137,8 @@ export function ReviewEditor({
     const page = pageStates.find((p) => p.id === pageId);
     const pageHasImage = Boolean(page && page.imagePath && !page.imageRemoved);
     return segments.map((segment) => {
-      const showMagnifier = pageHasImage && Boolean(segment.sourceRegion) && activeSegmentId === segment.id;
+      const showMagnifier =
+        pageHasImage && Boolean(segmentRegion(page, segment.id)) && activeSegmentId === segment.id;
       const titleParts = [
         segment.crossedOut
           ? "Crossed out in the original - left out of the note when you save"
@@ -1450,7 +1463,7 @@ export function ReviewEditor({
       {pageStates.map((page, pageIndex) => {
         const lines = toLines(page.segments);
         const isRetrying = retryingPageIds.has(page.id);
-        const activeRegion = page.segments.find((s) => s.id === activeSegmentId)?.sourceRegion;
+        const activeRegion = segmentRegion(page, activeSegmentId);
         return (
           <div key={page.id} className="note-page-block">
             <div className="note-page-header">
