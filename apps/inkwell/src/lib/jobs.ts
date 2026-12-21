@@ -12,6 +12,7 @@ import { syncRevisedFromGoogleDoc } from "./google/docsSync";
 import { GoogleNotConnectedError, isGoogleConnected } from "./google/oauth";
 import { sweepOrphanedPdfSources } from "./pdfSourceCleanup";
 import { makeStoredPageUpright } from "./pageOrientation";
+import { measureWritingExtent } from "./writingExtent";
 // NOT a static top-level import of pdfPrep.ts (see runRasterizePdfJob below) -
 // this file is reached from src/instrumentation.ts (which starts the job
 // runner at server boot), and a static import here pulls pdf-to-img's whole
@@ -186,6 +187,9 @@ async function runTranscribeJob(pageId: string): Promise<void> {
     handwritingContext: getHandwritingContext(),
     confidenceThreshold: CONFIDENCE_THRESHOLD,
   });
+  // Measured before the page turns ready, so the review screen gets it with
+  // the transcription (it stops polling once every page is ready).
+  await measurePageWriting(pageId, page.image_path);
   const now = new Date().toISOString();
   notePagesRepo.setTranscribed(pageId, result.segments, now);
 
@@ -222,6 +226,7 @@ async function runBatchTranscribeJob(noteId: string): Promise<void> {
     confidenceThreshold: CONFIDENCE_THRESHOLD,
   });
 
+  for (const p of pending) await measurePageWriting(p.id, p.image_path);
   const now = new Date().toISOString();
   const byPageId = new Map(result.pages.map((p) => [p.pageId, p]));
   for (const page of pending) {
@@ -559,6 +564,27 @@ async function runOneJob(): Promise<boolean> {
   return true;
 }
 
+// Where the writing sits on a page's photo, for placing close-up highlights
+// (lib/writingExtent.ts, lib/textRegions.ts). Best-effort: a failure only
+// means that page's close-ups fall back to the model's grid cells.
+async function measurePageWriting(pageId: string, imagePath: string): Promise<void> {
+  if (!imagePath) return;
+  try {
+    const raw = await readFile(path.join(process.cwd(), "public", imagePath));
+    notePagesRepo.setWritingExtent(pageId, await measureWritingExtent(raw));
+  } catch (err) {
+    console.error(`Measuring the writing on page ${pageId} failed (non-fatal):`, err);
+  }
+}
+
+// Startup backfill: measures every ready page that predates writing_extent
+// (or whose photo changed), one at a time in the background (~0.2s each).
+async function backfillWritingExtents(): Promise<void> {
+  const pages = notePagesRepo.listNeedingWritingExtent();
+  for (const p of pages) await measurePageWriting(p.id, p.image_path);
+  if (pages.length > 0) console.log(`Measured the writing on ${pages.length} page photo(s).`);
+}
+
 let runnerStarted = false;
 
 // Single in-process poller - one job at a time, checked every POLL_MS, plus
@@ -594,6 +620,10 @@ export function startJobRunner(): void {
   } catch (err) {
     console.error("Handwriting profile refresh failed (non-fatal):", err);
   }
+
+  void backfillWritingExtents().catch((err) =>
+    console.error("Writing-extent backfill failed (non-fatal):", err)
+  );
 
   // Raw PDFs no queued/running job needs any more (B3). Best-effort.
   try {

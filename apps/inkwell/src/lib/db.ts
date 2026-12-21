@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import type { WritingExtent } from "./textRegions";
 import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
@@ -337,6 +338,16 @@ if (!pageColumns.some((c) => c.name === "transcription_removed")) {
   db.exec(`ALTER TABLE note_pages ADD COLUMN transcription_removed INTEGER NOT NULL DEFAULT 0`);
 }
 
+// writing_extent (2026-12-21): JSON [top, bottom], where the handwriting
+// starts and ends on this page's upright photo as fractions of its height
+// (lib/writingExtent.ts). The review screen places each segment's close-up
+// highlight by its position in the text within this span
+// (lib/textRegions.ts). NULL until measured: after transcription, or by the
+// startup backfill for older pages.
+if (!pageColumns.some((c) => c.name === "writing_extent")) {
+  db.exec(`ALTER TABLE note_pages ADD COLUMN writing_extent TEXT`);
+}
+
 // One-time backfill: any note that predates note_pages (created when a note
 // was still one row = one page) gets a single page-1 row built from its own
 // legacy image_path/segments_ai/segments_current/status/error_message
@@ -422,6 +433,7 @@ export interface NotePageRow {
   segments_current: string;
   image_removed: number;
   transcription_removed: number;
+  writing_extent: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -429,12 +441,23 @@ export interface NotePageRow {
 export interface NotePage
   extends Omit<
     NotePageRow,
-    "segments_ai" | "segments_current" | "image_removed" | "transcription_removed"
+    "segments_ai" | "segments_current" | "image_removed" | "transcription_removed" | "writing_extent"
   > {
   segmentsAi: TranscriptSegment[];
   segmentsCurrent: TranscriptSegment[];
   imageRemoved: boolean;
   transcriptionRemoved: boolean;
+  writingExtent: WritingExtent | null;
+}
+
+function parseWritingExtent(json: string | null): WritingExtent | null {
+  if (!json) return null;
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number") ? [v[0], v[1]] : null;
+  } catch {
+    return null;
+  }
 }
 
 // A note's own segmentsAi/segmentsCurrent are the concatenation of all its
@@ -491,6 +514,7 @@ function rowToPage(row: NotePageRow): NotePage {
     segmentsCurrent: applyReviewRequired(JSON.parse(row.segments_current)),
     imageRemoved: Boolean(row.image_removed),
     transcriptionRemoved: Boolean(row.transcription_removed),
+    writingExtent: parseWritingExtent(row.writing_extent),
   };
 }
 
@@ -777,6 +801,27 @@ export const notePagesRepo = {
     ).run(json, json, updatedAt, id);
   },
 
+  // Deliberately leaves updated_at alone: measuring the photo isn't an edit,
+  // and the review screen uses updated_at to bust the photo's cache.
+  setWritingExtent(id: string, extent: WritingExtent | null): void {
+    db.prepare(`UPDATE note_pages SET writing_extent = ? WHERE id = ?`).run(
+      extent ? JSON.stringify(extent) : null,
+      id
+    );
+  },
+
+  // Pages with a photo on disk that haven't been measured yet (startup
+  // backfill in jobs.ts).
+  listNeedingWritingExtent(): { id: string; image_path: string }[] {
+    return db
+      .prepare(
+        `SELECT id, image_path FROM note_pages
+         WHERE writing_extent IS NULL AND image_removed = 0 AND image_path != ''
+           AND status = 'ready_for_review'`
+      )
+      .all() as { id: string; image_path: string }[];
+  },
+
   setError(id: string, message: string, updatedAt: string): void {
     db.prepare(
       `UPDATE note_pages SET status = 'error', error_message = ?, updated_at = ? WHERE id = ?`
@@ -791,8 +836,9 @@ export const notePagesRepo = {
   // `status` untouched ('uploaded'): the note-wide flip to 'transcribing'
   // happens once via enqueueNoteTranscribeJob, the same moment for every page
   // in the note (images and freshly-rasterized PDF pages alike) - see jobs.ts.
+  // A new image invalidates the old measurement of where its writing is.
   setImagePath(id: string, imagePath: string, updatedAt: string): void {
-    db.prepare(`UPDATE note_pages SET image_path = ?, updated_at = ? WHERE id = ?`).run(
+    db.prepare(`UPDATE note_pages SET image_path = ?, writing_extent = NULL, updated_at = ? WHERE id = ?`).run(
       imagePath,
       updatedAt,
       id
