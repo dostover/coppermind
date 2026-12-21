@@ -216,7 +216,7 @@ export default async function LibraryPage({
             return (
               <Link key={note.id} href={`/notes/${note.id}`} className="note-card card">
                 <strong>{highlightMatches(note.title ?? "Untitled note", q)}</strong>
-                <p className="muted">
+                <p className="muted note-card-snippet">
                   {highlightMatches(
                     snippetWindow(hitByNote.get(note.id)?.snippet ?? bodyText, q) || "No transcription yet.",
                     q
