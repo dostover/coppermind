@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { chapterFromText, MAX_CHAPTER_NUMBER } from "@/lib/chapters";
 import { notesRepo, notePagesRepo, tagsRepo, noteTagsRepo, foldersRepo } from "@/lib/db";
 import { isStructureType, type StructureType, type TranscriptSegment } from "@/lib/ai/types";
 import { enqueueEvaluateCorrections, enqueueIndexNote, type PendingCorrection } from "@/lib/jobs";
@@ -46,6 +47,8 @@ interface PatchBody {
   // any remain) don't accidentally clear folder/tags.
   folderId?: string | null;
   tags?: string[];
+  // Place on the project's shelf (lib/chapters.ts); null clears it.
+  chapterNumber?: number | null;
 }
 
 // Hand-rolled validation rather than a schema library (none is a dependency
@@ -110,6 +113,16 @@ function validatePatchBody(raw: unknown): { error: string } | { body: PatchBody 
 
   if (body.folderId !== undefined && body.folderId !== null && typeof body.folderId !== "string") {
     return { error: "folderId must be a string or null." };
+  }
+
+  if (
+    body.chapterNumber !== undefined &&
+    body.chapterNumber !== null &&
+    !(Number.isInteger(body.chapterNumber) &&
+      (body.chapterNumber as number) >= 0 &&
+      (body.chapterNumber as number) <= MAX_CHAPTER_NUMBER)
+  ) {
+    return { error: `chapterNumber must be a whole number from 0 to ${MAX_CHAPTER_NUMBER}, or null.` };
   }
 
   if (body.tags !== undefined) {
@@ -293,6 +306,15 @@ export async function PATCH(
 
   if (body.folderId !== undefined) {
     notesRepo.setFolder(id, body.folderId, now);
+  }
+
+  // An explicit chapter wins; otherwise a note with no chapter yet picks
+  // one up from a newly saved title ("... Chapter 23").
+  if (body.chapterNumber !== undefined) {
+    notesRepo.setChapterNumber(id, body.chapterNumber, now);
+  } else if (note.chapter_number === null && title !== note.title) {
+    const fromTitle = chapterFromText(title);
+    if (fromTitle !== null) notesRepo.setChapterNumber(id, fromTitle, now);
   }
 
   // The review screen always sends its complete current tag list (same

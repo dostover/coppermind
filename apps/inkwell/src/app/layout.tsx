@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
+import { Suspense } from "react";
 import { Nav } from "@/components/Nav";
+import { foldersRepo } from "@/lib/db";
 import "./globals.css";
 
 // Serif for the user's writing and headings, sans for controls. next/font
@@ -18,7 +20,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${sourceSerif.variable}`}>
       <body>
         <div className="app-shell">
-          <Nav />
+          <Suspense>
+            <Nav projects={foldersRepo.listAll().map((f) => ({ id: f.id, name: f.name }))} />
+          </Suspense>
           <main>
             <div className="main-inner">{children}</div>
           </main>

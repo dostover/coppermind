@@ -2,6 +2,8 @@ import { ANTHROPIC_CONFIGURED, GOOGLE_OAUTH_CONFIGURED } from "@/lib/config";
 import { SEMANTIC_SEARCH_CONFIGURED } from "@/lib/embeddings";
 import { settingsRepo } from "@/lib/db";
 import { DocsBackgroundToggle } from "@/components/DocsBackgroundToggle";
+import { GoogleConnectionControl } from "@/components/GoogleConnectionControl";
+import { isGoogleConnected } from "@/lib/google/oauth";
 
 // Read env-derived flags at request time, not once at build time - adding a
 // key to .env.local and restarting must flip a service to On here.
@@ -44,18 +46,39 @@ function services(): Service[] {
   ];
 }
 
-export default function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ googleError?: string }>;
+}) {
+  const { googleError } = await searchParams;
   const list = services();
   return (
     <div className="settings-page">
       <h1>Settings</h1>
 
-      {GOOGLE_OAUTH_CONFIGURED && (
-        <section className="card settings-section" aria-labelledby="docs-heading">
-          <h2 id="docs-heading">Google Docs</h2>
-          <DocsBackgroundToggle initialEnabled={settingsRepo.getDocsBackgroundCheck()} />
-        </section>
-      )}
+      <section className="card settings-section" aria-labelledby="docs-heading">
+        <h2 id="docs-heading">Google Docs</h2>
+        {/* Moved here from the Library (2026-12-21): a one-time setup, not
+            something to see above the user's chapters every visit. The
+            OAuth callback now returns here too. */}
+        <GoogleConnectionControl
+          configured={GOOGLE_OAUTH_CONFIGURED}
+          connected={isGoogleConnected()}
+          errorFromCallback={googleError ?? null}
+        />
+        {GOOGLE_OAUTH_CONFIGURED && <DocsBackgroundToggle initialEnabled={settingsRepo.getDocsBackgroundCheck()} />}
+      </section>
+
+      <section className="card settings-section" aria-labelledby="backup-heading">
+        <h2 id="backup-heading">Back up everything</h2>
+        <p className="muted">
+          Downloads a zip with every note&apos;s transcription and original photo - a full local backup.
+        </p>
+        <a className="button secondary" href="/api/export">
+          Export all notes
+        </a>
+      </section>
 
       <section className="card settings-section" aria-labelledby="about-heading">
         <h2 id="about-heading">About: what Inkwell sends to outside services</h2>

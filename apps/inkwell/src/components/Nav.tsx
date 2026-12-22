@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 // Left-sidebar collapse (icon-only rail, not fully hidden - the user chose
@@ -94,12 +94,15 @@ function CollapseIcon({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-export function Nav() {
+export function Nav({ projects }: { projects: { id: string; name: string }[] }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeFolder = pathname === "/library" ? searchParams.get("folder") : null;
   const collapsed = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   function linkClass(href: string) {
-    const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
+    const isActive =
+      href === "/" ? pathname === "/" : href === "/library" ? pathname === "/library" && !activeFolder : pathname.startsWith(href);
     return isActive ? "active" : undefined;
   }
 
@@ -119,6 +122,33 @@ export function Nav() {
           <LibraryIcon />
           <span className="sidebar-label">Library</span>
         </Link>
+        {/* Projects (2026-12-21): each one's shelf, straight from the rail. */}
+        {projects.length > 0 && (
+          <div className="sidebar-projects">
+            <span className="sidebar-section sidebar-label">Projects</span>
+            {projects.map((p) => (
+              <Link
+                key={p.id}
+                href={`/library?folder=${p.id}`}
+                className={activeFolder === p.id ? "active sidebar-project" : "sidebar-project"}
+              >
+                <span className="sidebar-project-initial" aria-hidden="true">
+                  {p.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="sidebar-label">{p.name}</span>
+              </Link>
+            ))}
+            <Link
+              href="/library?folder=none"
+              className={activeFolder === "none" ? "active sidebar-project" : "sidebar-project"}
+            >
+              <span className="sidebar-project-initial" aria-hidden="true">
+                ·
+              </span>
+              <span className="sidebar-label">Loose pages</span>
+            </Link>
+          </div>
+        )}
         {/* Pinned to the bottom of the rail on desktop, just above the
             collapse toggle - an account-wide place, not a content area, so
             it stays out of the way of Capture/Library. In the mobile top

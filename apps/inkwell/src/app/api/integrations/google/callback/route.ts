@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   if (!GOOGLE_OAUTH_CONFIGURED) {
     return withClearedStateCookie(
       NextResponse.redirect(
-        `${origin}/library?googleError=${encodeURIComponent("Google integration isn't configured.")}`
+        `${origin}/settings?googleError=${encodeURIComponent("Google integration isn't configured.")}`
       )
     );
   }
@@ -37,20 +37,20 @@ export async function GET(req: NextRequest) {
   if (!expectedState || !returnedState || returnedState !== expectedState) {
     return withClearedStateCookie(
       NextResponse.redirect(
-        `${origin}/library?googleError=${encodeURIComponent("Google sign-in request could not be verified. Please try connecting again.")}`
+        `${origin}/settings?googleError=${encodeURIComponent("Google sign-in request could not be verified. Please try connecting again.")}`
       )
     );
   }
 
   if (oauthError) {
     return withClearedStateCookie(
-      NextResponse.redirect(`${origin}/library?googleError=${encodeURIComponent(oauthError)}`)
+      NextResponse.redirect(`${origin}/settings?googleError=${encodeURIComponent(oauthError)}`)
     );
   }
   if (!code) {
     return withClearedStateCookie(
       NextResponse.redirect(
-        `${origin}/library?googleError=${encodeURIComponent("No authorization code returned.")}`
+        `${origin}/settings?googleError=${encodeURIComponent("No authorization code returned.")}`
       )
     );
   }
@@ -60,9 +60,9 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Google sign-in failed.";
     return withClearedStateCookie(
-      NextResponse.redirect(`${origin}/library?googleError=${encodeURIComponent(message)}`)
+      NextResponse.redirect(`${origin}/settings?googleError=${encodeURIComponent(message)}`)
     );
   }
 
-  return withClearedStateCookie(NextResponse.redirect(`${origin}/library?googleConnected=1`));
+  return withClearedStateCookie(NextResponse.redirect(`${origin}/settings?googleConnected=1`));
 }

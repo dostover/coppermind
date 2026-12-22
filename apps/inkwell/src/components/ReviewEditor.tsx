@@ -164,6 +164,7 @@ interface Props {
   initialTitle: string | null;
   initialTitleSource: "ai" | "user";
   initialFolderId: string | null;
+  initialChapterNumber: number | null;
   initialTags: NoteTagView[];
   allFolders: FolderRow[];
   allTagNames: string[];
@@ -287,6 +288,7 @@ export function ReviewEditor({
   initialTitle,
   initialTitleSource,
   initialFolderId,
+  initialChapterNumber,
   initialTags,
   allFolders,
   allTagNames,
@@ -321,6 +323,19 @@ export function ReviewEditor({
   const [googleSyncError, setGoogleSyncError] = useState<string | null>(null);
   const [pageStates, setPageStates] = useState<PageState[]>(() => pages.map(toPageState));
   const [folderId, setFolderId] = useState<string | null>(initialFolderId);
+  // Place on the project's shelf. Kept as typed text; only sent when the
+  // user changed it, so an untouched note can still pick its chapter up
+  // from a newly saved title (see the PATCH route).
+  const [chapterInput, setChapterInput] = useState(initialChapterNumber === null ? "" : String(initialChapterNumber));
+  const chapterTrimmed = chapterInput.trim();
+  const chapterValue: number | null | "invalid" =
+    chapterTrimmed === ""
+      ? null
+      : /^prologue$/i.test(chapterTrimmed)
+        ? 0
+        : /^\d{1,3}$/.test(chapterTrimmed)
+          ? Number(chapterTrimmed)
+          : "invalid";
   const [tags, setTags] = useState(initialTags);
   const [tagInput, setTagInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -844,6 +859,7 @@ export function ReviewEditor({
             })),
           folderId,
           tags: tags.map((t) => t.name),
+          ...(chapterValue !== "invalid" && chapterValue !== initialChapterNumber ? { chapterNumber: chapterValue } : {}),
         }),
       });
       if (!res.ok) throw new Error(await extractErrorMessage(res, "Save failed."));
@@ -1235,7 +1251,7 @@ export function ReviewEditor({
         <div className="note-header-main">
           <p className="note-breadcrumb">
             <a href={folderId ? `/library?folder=${folderId}` : "/library?folder=none"}>
-              {currentFolder?.name ?? "Unfiled"}
+              {currentFolder?.name ?? "Loose pages"}
             </a>
           </p>
           <h1 className="title-row">
@@ -1343,7 +1359,7 @@ export function ReviewEditor({
         <div className="note-organize">
           <div className="organize-row">
             <label className="muted" htmlFor="folder-select">
-              Folder
+              Project
             </label>
             <select
               id="folder-select"
@@ -1354,13 +1370,28 @@ export function ReviewEditor({
                 setSavedMessage(null);
               }}
             >
-              <option value="">No folder</option>
+              <option value="">No project</option>
               {allFolders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
                 </option>
               ))}
             </select>
+          </div>
+          <div className="organize-row">
+            <label className="muted" htmlFor="chapter-input">
+              Chapter
+            </label>
+            <input
+              id="chapter-input"
+              className="field chapter-input"
+              inputMode="numeric"
+              placeholder="–"
+              value={chapterInput}
+              onChange={(e) => setChapterInput(e.target.value)}
+              aria-invalid={chapterValue === "invalid"}
+              title="A number, or Prologue. Orders this note on its project's shelf."
+            />
           </div>
           <div className="tags-editor">
             {tags.map((t) => (
