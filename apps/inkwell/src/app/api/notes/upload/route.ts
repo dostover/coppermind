@@ -1,4 +1,6 @@
 import { randomUUID } from "crypto";
+import { foldersRepo } from "@/lib/db";
+import { chapterFromText, MAX_CHAPTER_NUMBER } from "@/lib/chapters";
 import { NextRequest, NextResponse } from "next/server";
 import { notesRepo } from "@/lib/db";
 import { createPagesForNote, prepareUploadedFiles, validateUploadedFiles } from "@/lib/pageUpload";
@@ -41,6 +43,12 @@ export async function POST(req: NextRequest) {
   const invalid = validateUploadedFiles(files);
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
+  // Optional filing from the Capture screen (2026-12-22): which project the
+  // pages go in, the chapter number and a title. Checked first, before
+  // any file is prepared or saved, so a bad value fails the upload cleanly.
+  const filing = readFiling(formData);
+  if ("error" in filing) return NextResponse.json({ error: filing.error }, { status: 400 });
+
   // Expand every file into its final page slot(s) before creating anything,
   // so a bad PDF fails the whole request cleanly - see lib/pageUpload.ts.
   const prepared = await prepareUploadedFiles(files);
@@ -48,8 +56,38 @@ export async function POST(req: NextRequest) {
 
   const noteId = randomUUID();
   const now = new Date().toISOString();
-  notesRepo.create({ id: noteId, title: null, createdAt: now });
+  notesRepo.create({ id: noteId, title: filing.title, createdAt: now });
+  if (filing.folderId) notesRepo.setFolder(noteId, filing.folderId, now);
+  const chapter = filing.chapterNumber ?? chapterFromText(filing.title);
+  if (chapter !== null) notesRepo.setChapterNumber(noteId, chapter, now);
   await createPagesForNote(noteId, prepared.pages, 1, now);
 
   return NextResponse.json({ id: noteId }, { status: 201 });
+}
+
+const MAX_UPLOAD_TITLE_LENGTH = 300;
+
+function readFiling(
+  formData: FormData
+): { folderId: string | null; chapterNumber: number | null; title: string | null } | { error: string } {
+  const rawFolder = formData.get("folderId");
+  const folderId = typeof rawFolder === "string" && rawFolder.trim() ? rawFolder.trim() : null;
+  if (folderId && !foldersRepo.getById(folderId)) return { error: "That project no longer exists." };
+
+  const rawChapter = formData.get("chapterNumber");
+  let chapterNumber: number | null = null;
+  if (typeof rawChapter === "string" && rawChapter.trim() !== "") {
+    const n = Number(rawChapter);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_CHAPTER_NUMBER) {
+      return { error: `Chapter must be a whole number from 0 to ${MAX_CHAPTER_NUMBER}.` };
+    }
+    chapterNumber = n;
+  }
+
+  const rawTitle = formData.get("title");
+  const title = typeof rawTitle === "string" && rawTitle.trim() ? rawTitle.trim() : null;
+  if (title && title.length > MAX_UPLOAD_TITLE_LENGTH) {
+    return { error: `Title must be ${MAX_UPLOAD_TITLE_LENGTH} characters or fewer.` };
+  }
+  return { folderId, chapterNumber, title };
 }

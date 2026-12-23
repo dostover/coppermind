@@ -588,11 +588,14 @@ function computeAggregateStatus(
 }
 
 export const notesRepo = {
+  // A title given at upload (the Capture screen's "Pompoms and Pirates
+  // Chapter 24") is the user's own, so it's stored as such and the
+  // transcription's placeholder title never replaces it.
   create(input: { id: string; title: string | null; createdAt: string }): void {
     db.prepare(
-      `INSERT INTO notes (id, title, image_path, status, segments_ai, segments_current, created_at, updated_at)
-       VALUES (?, ?, '', 'uploaded', '[]', '[]', ?, ?)`
-    ).run(input.id, input.title, input.createdAt, input.createdAt);
+      `INSERT INTO notes (id, title, title_source, image_path, status, segments_ai, segments_current, created_at, updated_at)
+       VALUES (?, ?, ?, '', 'uploaded', '[]', '[]', ?, ?)`
+    ).run(input.id, input.title, input.title ? "user" : "ai", input.createdAt, input.createdAt);
   },
 
   // placeholderTitle is only ever applied via COALESCE, so a title the user

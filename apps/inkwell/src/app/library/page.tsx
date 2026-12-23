@@ -94,7 +94,7 @@ export default async function LibraryPage({
       <div className="library-head">
         <h1>{isTrash ? "Trash" : folderId === undefined || query ? "Library" : folderId === null ? "Loose pages" : activeFolderName}</h1>
         {!isTrash && (
-          <Link href="/upload" className="button">
+          <Link href={typeof folderId === "string" ? `/upload?project=${folderId}` : "/upload"} className="button">
             + Capture pages
           </Link>
         )}
